@@ -1,0 +1,3 @@
+# Racine web du site : accessible, sans liste des fichiers.
+Options -Indexes
+Require all granted

@@ -1,6 +1,12 @@
+# Configuration locale (identifiants de la base)
 config.local.php
-uploads/annonces/*
-!uploads/annonces/.gitkeep
+
+# Photos envoyées par les vendeurs
+public/uploads/annonces/*
+!public/uploads/annonces/.gitkeep
+
+# Dépendances et fichiers temporaires
+node_modules/
 *.log
 .DS_Store
 Thumbs.db

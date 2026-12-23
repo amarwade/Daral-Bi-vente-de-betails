@@ -1,6 +1,5 @@
+# Sous Apache (XAMPP), seul le dossier public/ doit être accessible.
+# Idéalement, faites pointer le DocumentRoot (ou un hôte virtuel) sur public/.
+# À défaut, ce fichier interdit tout le reste du projet : ouvrez alors http://localhost/daral-bi/public/
 Options -Indexes
-# Fichiers qui ne doivent jamais être servis par le web
-<FilesMatch "^(config\.local\.php|config\.example\.php|install\.php|router\.php|.*\.sql|.*\.md)$">
-    Require all denied
-</FilesMatch>
-RedirectMatch 404 /\.git
+Require all denied
