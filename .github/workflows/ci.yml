@@ -23,6 +23,7 @@ jobs:
         with:
           php-version: "8.2"
           extensions: pdo_mysql, fileinfo, mbstring
+          coverage: none
 
       - name: Syntaxe PHP
         run: find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l
@@ -52,4 +53,5 @@ jobs:
             echo "$code $interdit"
             [ "$code" = "404" ] || exit 1
           done
-          if grep -E "PHP (Warning|Fatal|Notice|Deprecated)" serveur.log; then exit 1; fi
+          # Seuls les avertissements provenant du code du site font échouer la vérification
+          if grep -E "PHP (Warning|Fatal error|Notice|Deprecated).* in $GITHUB_WORKSPACE/" serveur.log; then exit 1; fi
