@@ -1,195 +1,73 @@
-<?php 
-$pageTitle = "Devenir Vendeur";
-$currentPage = 'devenir-vendeur';
-include 'components/header.php';
+<?php
+require __DIR__ . '/inc/bootstrap.php';
+
+$u = utilisateur();
+if ($u && $u['type_compte'] === 'vendeur' && !est_post()) {
+    rediriger('vendeur/index.php');
+}
+
+$valeurs = ['nom_entreprise' => '', 'adresse_entreprise' => '', 'numero_ninea' => ''];
+$erreurs = [];
+
+if ($u && est_post()) {
+    foreach ($valeurs as $cle => $_) {
+        $valeurs[$cle] = trim((string) ($_POST[$cle] ?? ''));
+    }
+    if (mb_strlen($valeurs['nom_entreprise']) < 2 || mb_strlen($valeurs['nom_entreprise']) > 120) {
+        $erreurs['nom_entreprise'] = "Indiquez le nom de votre élevage ou de votre bergerie.";
+    }
+    if (mb_strlen($valeurs['adresse_entreprise']) < 3 || mb_strlen($valeurs['adresse_entreprise']) > 255) {
+        $erreurs['adresse_entreprise'] = 'Indiquez où se trouvent vos bêtes.';
+    }
+    if ($valeurs['numero_ninea'] !== '' && !preg_match('/^[0-9A-Za-z ]{7,30}$/', $valeurs['numero_ninea'])) {
+        $erreurs['numero_ninea'] = 'Le NINEA ne contient que des chiffres et des lettres.';
+    }
+    if (!isset($_POST['conditions'])) {
+        $erreurs['conditions'] = 'Acceptez les conditions de vente pour continuer.';
+    }
+    if (!$erreurs) {
+        db()->prepare("UPDATE utilisateurs SET type_compte = 'vendeur', nom_entreprise = ?, adresse_entreprise = ?, numero_ninea = ? WHERE id = ?")
+            ->execute([$valeurs['nom_entreprise'], $valeurs['adresse_entreprise'], $valeurs['numero_ninea'] ?: null, $u['id']]);
+        flash('succes', 'Votre espace vendeur est prêt. Publiez votre première annonce.');
+        rediriger('vendeur/annonce.php');
+    }
+}
+
+entete('Vendre sur Daral bi', ['actif' => 'vendre']);
 ?>
+<div class="conteneur formulaire-page">
+  <section class="argumentaire" aria-labelledby="titre-vendre">
+    <h1 id="titre-vendre">Vendez vos bêtes sur Daral bi</h1>
+    <p>Que vous ayez trois moutons ou une bergerie entière, publiez vos annonces et recevez les commandes d'acheteurs de tout le pays.</p>
+    <ul>
+      <li>Publication gratuite, avec photo, race, âge et poids.</li>
+      <li>Nombre de visites de chaque annonce.</li>
+      <li>Commandes regroupées dans votre espace, avec le numéro de l'acheteur.</li>
+      <li>Badge « Vendeur vérifié » une fois votre élevage contrôlé par l'équipe.</li>
+    </ul>
+  </section>
 
-<section class="vendor-registration">
-    <div class="container">
-        <h1 class="section-title">Devenir Vendeur sur Daaral Bi</h1>
-        <p class="section-description">Rejoignez notre communauté de vendeurs et développez votre activité d'élevage en ligne.</p>
-
-        <div class="registration-container">
-            <form action="process-vendor-registration.php" method="POST" class="vendor-form" enctype="multipart/form-data">
-                <!-- Informations personnelles -->
-                <div class="form-section">
-                    <h2>Informations Personnelles</h2>
-                    <div class="form-group">
-                        <label for="nom">Nom complet *</label>
-                        <input type="text" id="nom" name="nom" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="email">Email *</label>
-                        <input type="email" id="email" name="email" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="telephone">Téléphone *</label>
-                        <input type="tel" id="telephone" name="telephone" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="adresse">Adresse *</label>
-                        <input type="text" id="adresse" name="adresse" required>
-                    </div>
-                </div>
-
-                <!-- Informations professionnelles -->
-                <div class="form-section">
-                    <h2>Informations Professionnelles</h2>
-                    <div class="form-group">
-                        <label for="nom_entreprise">Nom de l'entreprise (optionnel)</label>
-                        <input type="text" id="nom_entreprise" name="nom_entreprise">
-                    </div>
-                    <div class="form-group">
-                        <label for="type_elevage">Type d'élevage *</label>
-                        <select id="type_elevage" name="type_elevage" required>
-                            <option value="">Sélectionnez un type</option>
-                            <option value="bovins">Bovins</option>
-                            <option value="ovins">Ovins</option>
-                            <option value="caprins">Caprins</option>
-                            <option value="mixte">Mixte</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="experience">Années d'expérience *</label>
-                        <input type="number" id="experience" name="experience" min="0" required>
-                    </div>
-                </div>
-
-                <!-- Documents -->
-                <div class="form-section">
-                    <h2>Documents Requis</h2>
-                    <div class="form-group">
-                        <label for="cni">Copie de la CNI *</label>
-                        <input type="file" id="cni" name="cni" accept=".pdf,.jpg,.jpeg,.png" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="certificat">Certificat vétérinaire (si disponible)</label>
-                        <input type="file" id="certificat" name="certificat" accept=".pdf,.jpg,.jpeg,.png">
-                    </div>
-                </div>
-
-                <!-- Conditions -->
-                <div class="form-section">
-                    <div class="form-group checkbox-group">
-                        <input type="checkbox" id="conditions" name="conditions" required>
-                        <label for="conditions">J'accepte les conditions d'utilisation et la politique de confidentialité *</label>
-                    </div>
-                </div>
-
-                <button type="submit" class="button button-primary">Soumettre ma candidature</button>
-            </form>
-        </div>
-    </div>
-</section>
-
-<style>
-.vendor-registration {
-    padding: 4rem 0;
-    background-color: #f8f9fa;
-}
-
-.container {
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 0 1rem;
-}
-
-.section-title {
-    text-align: center;
-    font-size: 2.5rem;
-    color: var(--text-color);
-    margin-bottom: 1rem;
-}
-
-.section-description {
-    text-align: center;
-    color: #666;
-    margin-bottom: 3rem;
-}
-
-.registration-container {
-    background: white;
-    padding: 2rem;
-    border-radius: 10px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.form-section {
-    margin-bottom: 2rem;
-    padding-bottom: 2rem;
-    border-bottom: 1px solid #eee;
-}
-
-.form-section:last-child {
-    border-bottom: none;
-}
-
-.form-section h2 {
-    font-size: 1.5rem;
-    color: var(--text-color);
-    margin-bottom: 1.5rem;
-}
-
-.form-group {
-    margin-bottom: 1.5rem;
-}
-
-.form-group label {
-    display: block;
-    margin-bottom: 0.5rem;
-    color: var(--text-color);
-    font-weight: 500;
-}
-
-.form-group input[type="text"],
-.form-group input[type="email"],
-.form-group input[type="tel"],
-.form-group input[type="number"],
-.form-group select {
-    width: 100%;
-    padding: 0.8rem;
-    border: 1px solid #ddd;
-    border-radius: 5px;
-    font-size: 1rem;
-}
-
-.form-group input[type="file"] {
-    width: 100%;
-    padding: 0.5rem 0;
-}
-
-.checkbox-group {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.checkbox-group input[type="checkbox"] {
-    width: 20px;
-    height: 20px;
-}
-
-.checkbox-group label {
-    margin-bottom: 0;
-    font-size: 0.9rem;
-}
-
-button[type="submit"] {
-    width: 100%;
-    padding: 1rem;
-    font-size: 1.1rem;
-    margin-top: 1rem;
-}
-
-@media (max-width: 768px) {
-    .section-title {
-        font-size: 2rem;
-    }
-
-    .registration-container {
-        padding: 1.5rem;
-    }
-}
-</style>
-
-<?php include 'components/footer.php'; ?> 
+  <section class="panneau panneau--accent" aria-labelledby="titre-profil">
+    <?php if (!$u): ?>
+      <h2 id="titre-profil">Commencez par un compte</h2>
+      <p class="texte-discret">Le même compte sert à acheter et à vendre.</p>
+      <a class="bouton bouton--large" href="inscription.php">Créer un compte</a>
+      <p class="texte-discret">Déjà inscrit ? <a href="connexion.php?retour=<?= e(urlencode($_SERVER['REQUEST_URI'] ?? '/devenir-vendeur.php')) ?>">Se connecter</a></p>
+    <?php else: ?>
+      <h2 id="titre-profil">Votre profil vendeur</h2>
+      <form method="post" action="devenir-vendeur.php" novalidate>
+        <?= csrf_champ() ?>
+        <?= champ('nom_entreprise', "Nom de l'élevage", $valeurs, $erreurs, ['required' => true, 'aide' => 'Affiché sur vos annonces, par exemple « Bergerie de Keur Massar ».']) ?>
+        <?= champ('adresse_entreprise', 'Localisation des bêtes', $valeurs, $erreurs, ['required' => true]) ?>
+        <?= champ('numero_ninea', 'NINEA (facultatif)', $valeurs, $erreurs, ['aide' => "Numéro d'identification de votre entreprise, si vous en avez un."]) ?>
+        <label class="case">
+          <input type="checkbox" name="conditions" value="1">
+          <span>Je m'engage à décrire honnêtement mes bêtes et à respecter les <a href="conditions.php">conditions d'utilisation</a>.</span>
+        </label>
+        <?php if (isset($erreurs['conditions'])): ?><p class="champ__erreur"><?= e($erreurs['conditions']) ?></p><?php endif; ?>
+        <button class="bouton bouton--large" type="submit">Activer mon espace vendeur</button>
+      </form>
+    <?php endif; ?>
+  </section>
+</div>
+<?php pied();

@@ -1,202 +1,126 @@
 <?php
-session_start();
+require __DIR__ . '/inc/bootstrap.php';
 
-$pageTitle = "Accueil";
-$currentPage = 'home';
-include 'components/header.php';
+$dernieres = db()->query(SELECT_ANNONCE . " WHERE a.statut = 'disponible' ORDER BY a.date_creation DESC LIMIT 8")->fetchAll();
 
-$cartItems = $_SESSION['cart'] ?? [];
+$parEspece = db()->query("SELECT c.id, c.nom, COUNT(a.id) AS nombre
+    FROM categories c LEFT JOIN annonces a ON a.categorie_id = c.id AND a.statut = 'disponible'
+    GROUP BY c.id, c.nom ORDER BY c.id")->fetchAll();
 
-$total = 0;
-foreach ($cartItems as $item) {
-    $total += $item['price'] * $item['quantity'];
-}
+$races = db()->query("SELECT r.id, r.nom, COUNT(*) AS nombre FROM annonces a JOIN races r ON r.id = a.race_id
+    WHERE a.statut = 'disponible' GROUP BY r.id, r.nom ORDER BY nombre DESC, r.nom LIMIT 6")->fetchAll();
+
+$chiffres = db()->query("SELECT
+    (SELECT COUNT(*) FROM annonces WHERE statut = 'disponible') AS annonces,
+    (SELECT COUNT(*) FROM utilisateurs WHERE type_compte = 'vendeur') AS vendeurs,
+    (SELECT COUNT(DISTINCT region_id) FROM annonces WHERE statut = 'disponible') AS regions")->fetch();
+
+entete('Achetez et vendez du bétail au Sénégal', ['corps' => 'page-accueil']);
 ?>
+<section class="accueil-haut">
+  <div class="accueil-haut__troupeau" aria-hidden="true">
+    <?= silhouette('bovin', 'troupeau__bete troupeau__bete--1') ?>
+    <?= silhouette('mouton', 'troupeau__bete troupeau__bete--2') ?>
+    <?= silhouette('chevre', 'troupeau__bete troupeau__bete--3') ?>
+  </div>
+  <div class="conteneur accueil-haut__grille">
+    <div>
+      <h1>Le daral, sans faire le déplacement.</h1>
+      <p class="accueil-haut__intro">Moutons, chèvres et bovins mis en vente par des éleveurs de tout le Sénégal. Comparez les bêtes, contactez le vendeur, réservez en ligne.</p>
+      <ul class="chiffres-cles">
+        <li><strong><?= (int) $chiffres['annonces'] ?></strong>bêtes en vente</li>
+        <li><strong><?= (int) $chiffres['vendeurs'] ?></strong><?= $chiffres['vendeurs'] > 1 ? 'éleveurs' : 'éleveur' ?></li>
+        <li><strong><?= (int) $chiffres['regions'] ?></strong><?= $chiffres['regions'] > 1 ? 'régions' : 'région' ?></li>
+      </ul>
+    </div>
+    <form class="recherche" action="annonces.php" method="get" role="search">
+      <h2>Trouver une bête</h2>
+      <div class="champ">
+        <label for="q">Race, titre ou mot-clé</label>
+        <input id="q" type="search" name="q" placeholder="Ladoum, Tabaski, chèvre laitière…">
+      </div>
+      <div class="recherche__ligne">
+        <?= liste_choix('categorie', 'Espèce', references('categories'), '', [], 'Toutes') ?>
+        <?= liste_choix('region', 'Région', references('regions'), '', [], 'Tout le Sénégal') ?>
+      </div>
+      <button class="bouton bouton--jaune bouton--large" type="submit">Voir les annonces</button>
+    </form>
+  </div>
+</section>
 
-<section class="hero">
-    <h1 class="hero-title">Bienvenue chez <span class="highlight">Daaral bi</span></h1>
-    <p class="hero-description">
-        Votre plateforme en ligne dédiée à l'achat et à la vente de bétail ! Que vous soyez un éleveur souhaitant proposer vos animaux ou un acheteur à la recherche du meilleur bétail, nous mettons à votre disposition un espace sécurisé et facile à utiliser.
-    </p>
-    <p class="hero-tagline">DAARAL BI, le bétail à portée de clics !</p>
-    <div class="hero-buttons">
-        <a href="annonces.php" class="button button-primary">
-            <i class="fas fa-shopping-cart"></i>
-            Acheter maintenant
+<section class="section">
+  <div class="conteneur">
+    <div class="especes">
+      <?php foreach ($parEspece as $esp): ?>
+        <a class="espece espece--<?= classe_espece($esp['nom']) ?>" href="annonces.php?categorie=<?= (int) $esp['id'] ?>">
+          <span class="espece__texte">
+            <span class="espece__nom"><?= e($esp['nom']) ?></span>
+            <span class="espece__nombre"><?= e(pluriel((int) $esp['nombre'], 'annonce')) ?></span>
+          </span>
+          <?= silhouette(classe_espece($esp['nom']), 'espece__silhouette') ?>
         </a>
-        <a href="login.php?from=vendor" class="button button-secondary">
-            <i class="fas fa-store"></i>
-            Devenir vendeur
-        </a>
+      <?php endforeach; ?>
     </div>
+  </div>
 </section>
 
-<section class="popular-listings">
-    <div class="container">
-        <div class="section-header">
-            <h1 class="section-title">Annonces Populaires</h1>
-            <p class="section-description">
-                Découvrez notre sélection des meilleures offres de bétail, choisies pour leur qualité exceptionnelle et leur excellent rapport qualité-prix.
-            </p>
-        </div>
-
-        <div class="listings-grid">
-            <?php for($i = 1; $i <= 6; $i++): ?>
-            <div class="listing-card">
-                <div class="listing-image">
-                    <img src="img\moutonladoum2.jpeg" alt="Animal <?= $i ?>">
-                    <span class="listing-badge">Populaire</span>
-                </div>
-                <div class="listing-content">
-                    <h3 class="listing-title">Mouton Ladoum de race pure</h3>
-                    <div class="listing-price">250.000 FCFA</div>
-                    <div class="listing-details">
-                        <span class="listing-detail">
-                            <i class="fas fa-weight"></i> 45 kg
-                        </span>
-                        <span class="listing-detail">
-                            <i class="fas fa-calendar"></i> 18 mois
-                        </span>
-                    </div>
-                    <div class="listing-footer">
-                        <div class="listing-location">
-                            <i class="fas fa-map-marker-alt"></i>
-                            Dakar, Sénégal
-                        </div>
-                        <div class="listing-actions">
-                            <form action="panier.php" method="post">
-                                <input type="hidden" name="product_id" value="<?= $i ?>">
-                                <input type="hidden" name="product_name" value="Mouton Ladoum de race pure">
-                                <input type="hidden" name="seller" value="Éleveur Exemple">
-                                <input type="hidden" name="price" value="250000">
-                                <input type="hidden" name="quantity" value="1">
-                                <button type="submit" class="action-btn" title="Ajouter au Panier">
-                                    <i class="fas fa-cart-plus"></i>
-                                </button>
-                            </form>
-                            <button class="action-btn" title="Ajouter aux favoris">
-                                <i class="far fa-heart"></i>
-                            </button>
-                            <button class="action-btn" title="Partager">
-                                <i class="fas fa-share-alt"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <?php endfor; ?>
-        </div>
+<section class="section section--blanche">
+  <div class="conteneur">
+    <?php if ($races): ?>
+      <div class="races">
+        <h2 class="races__titre">Races les plus proposées</h2>
+        <ul class="races__liste">
+          <?php foreach ($races as $r): ?>
+            <li><a href="annonces.php?race=<?= (int) $r['id'] ?>"><?= e($r['nom']) ?> <span><?= (int) $r['nombre'] ?></span></a></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endif; ?>
+    <div class="section__tete">
+      <h2>Dernières annonces</h2>
+      <a href="annonces.php">Voir toutes les annonces</a>
     </div>
+    <?php if ($dernieres): ?>
+      <div class="grille-annonces">
+        <?php foreach ($dernieres as $a) { echo carte_annonce($a); } ?>
+      </div>
+    <?php else: ?>
+      <div class="vide">
+        <h3>Aucune bête en vente pour le moment</h3>
+        <p>Les premières annonces arrivent bientôt. Vous êtes éleveur ? Publiez la vôtre.</p>
+        <a class="bouton" href="devenir-vendeur.php">Vendre sur Daral bi</a>
+      </div>
+    <?php endif; ?>
+  </div>
 </section>
 
-<section class="testimonials">
-    <h2 class="section-title">Ce que disent nos clients</h2>
-    <div class="testimonials-grid">
-        <div class="testimonial-card">
-            <img src="img\mamadoudiallo.png" alt="Client 1" class="client-image">
-            <p class="testimonial-text">"Excellent service ! J'ai trouvé exactement ce que je cherchais."</p>
-            <p class="client-name">Mamadou Diallo</p>
-            <p class="client-location">Dakar</p>
-        </div>
-        <div class="testimonial-card">
-            <img src="img\fatimasow.png" alt="Client 2" class="client-image">
-            <p class="testimonial-text">"Plateforme très fiable et professionnelle."</p>
-            <p class="client-name">Fatou Sow</p>
-            <p class="client-location">Saint-Louis</p>
-        </div>
-        <div class="testimonial-card">
-            <img src="img\ousmanefaye.png" alt="Client 3" class="client-image">
-            <p class="testimonial-text">"Je recommande vivement Daaral Bi !"</p>
-            <p class="client-name">Ousmane Fall</p>
-            <p class="client-location">Thiès</p>
-        </div>
-    </div>
+<section class="section">
+  <div class="conteneur">
+    <h2>Acheter en trois étapes</h2>
+    <ol class="etapes">
+      <li>
+        <h3>Choisissez</h3>
+        <p>Filtrez par espèce, race, région et budget. Chaque annonce indique l'âge, le poids et le vendeur.</p>
+      </li>
+      <li>
+        <h3>Réservez</h3>
+        <p>Ajoutez la bête au panier et choisissez Wave, Orange Money ou le paiement à la livraison. Elle est réservée pour vous.</p>
+      </li>
+      <li>
+        <h3>Recevez</h3>
+        <p>Le vendeur confirme et organise la livraison. Vous suivez chaque étape depuis « Mes commandes ».</p>
+      </li>
+    </ol>
+  </div>
 </section>
 
-<?php include 'components/footer.php'; ?>
-
-<style>
-.user-profile-bar {
-    background-color: #f8f9fa;
-    padding: 15px 0;
-    margin-bottom: 30px;
-    border-bottom: 1px solid #e9ecef;
-}
-
-.profile-content {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.user-info {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-}
-
-.user-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.user-email {
-    font-weight: 500;
-    color: #333;
-}
-
-.social-auth {
-    display: flex;
-    gap: 10px;
-}
-
-.btn-social {
-    display: flex;
-    align-items: center;
-    padding: 8px 15px;
-    border: none;
-    border-radius: 5px;
-    color: white;
-    font-size: 14px;
-    cursor: pointer;
-    transition: opacity 0.3s;
-}
-
-.btn-social:hover {
-    opacity: 0.9;
-}
-
-.btn-social i {
-    margin-right: 8px;
-}
-
-.btn-facebook {
-    background-color: #3b5998;
-}
-
-.btn-google {
-    background-color: #db4437;
-}
-
-.btn-logout {
-    display: flex;
-    align-items: center;
-    padding: 8px 15px;
-    border: none;
-    border-radius: 5px;
-    color: #dc3545;
-    font-size: 14px;
-    text-decoration: none;
-    transition: opacity 0.3s;
-}
-
-.btn-logout:hover {
-    opacity: 0.9;
-}
-
-.btn-logout i {
-    margin-right: 8px;
-}
-</style>
+<section class="appel-vendeur">
+  <div class="conteneur appel-vendeur__grille">
+    <div>
+      <h2>Vous élevez des bêtes ?</h2>
+      <p>Publiez vos annonces gratuitement, suivez le nombre de visites et gérez vos commandes depuis votre téléphone.</p>
+    </div>
+    <a class="bouton" href="devenir-vendeur.php">Devenir vendeur</a>
+  </div>
+</section>
+<?php pied();

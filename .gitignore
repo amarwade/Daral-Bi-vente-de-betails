@@ -1,0 +1,6 @@
+config.local.php
+uploads/annonces/*
+!uploads/annonces/.gitkeep
+*.log
+.DS_Store
+Thumbs.db

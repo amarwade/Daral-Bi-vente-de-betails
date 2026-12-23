@@ -1,230 +1,146 @@
-<?php 
-$pageTitle = "Annonces";
-$currentPage = 'annonces';
-include 'components/header.php';
-include 'db.php'; // Inclure la connexion à la base de données
+<?php
+require __DIR__ . '/inc/bootstrap.php';
 
-$whereClauses = [];
-$params = [];
+const PAR_PAGE = 12;
+const TRIS = [
+    'recent'     => 'Plus récentes',
+    'prix_asc'   => 'Prix croissant',
+    'prix_desc'  => 'Prix décroissant',
+];
 
-// Filtrer par catégorie
-if (!empty($_GET['category'])) {
-    $whereClauses[] = "categorie_id = ?";
-    $params[] = $_GET['category'];
+$entier = fn (string $cle) => filter_input(INPUT_GET, $cle, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?: null;
+$filtres = [
+    'q'         => trim((string) ($_GET['q'] ?? '')),
+    'categorie' => $entier('categorie'),
+    'race'      => $entier('race'),
+    'region'    => $entier('region'),
+    'prix_min'  => $entier('prix_min'),
+    'prix_max'  => $entier('prix_max'),
+];
+$tri = array_key_exists($_GET['tri'] ?? '', TRIS) ? $_GET['tri'] : 'recent';
+$page = max(1, (int) ($entier('page') ?? 1));
+
+$conditions = ["a.statut IN ('disponible', 'reservee')"];
+$parametres = [];
+if ($filtres['q'] !== '') {
+    $conditions[] = '(a.titre LIKE ? OR a.description LIKE ? OR r.nom LIKE ?)';
+    $motif = '%' . addcslashes(mb_substr($filtres['q'], 0, 80), '%_\\') . '%';
+    array_push($parametres, $motif, $motif, $motif);
 }
-
-// Filtrer par prix
-if (!empty($_GET['min_price']) && !empty($_GET['max_price'])) {
-    $whereClauses[] = "prix BETWEEN ? AND ?";
-    $params[] = $_GET['min_price'];
-    $params[] = $_GET['max_price'];
+foreach (['categorie' => 'a.categorie_id', 'race' => 'a.race_id', 'region' => 'a.region_id'] as $cle => $colonne) {
+    if ($filtres[$cle]) {
+        $conditions[] = "$colonne = ?";
+        $parametres[] = $filtres[$cle];
+    }
 }
-
-// Filtrer par localisation
-if (!empty($_GET['location'])) {
-    $whereClauses[] = "localisation_id = ?";
-    $params[] = $_GET['location'];
+if ($filtres['prix_min']) {
+    $conditions[] = 'a.prix >= ?';
+    $parametres[] = $filtres['prix_min'];
 }
-
-// Filtrer par race
-if (!empty($_GET['race'])) {
-    $whereClauses[] = "race_id = ?";
-    $params[] = $_GET['race'];
+if ($filtres['prix_max']) {
+    $conditions[] = 'a.prix <= ?';
+    $parametres[] = $filtres['prix_max'];
 }
+$where = ' WHERE ' . implode(' AND ', $conditions);
+$ordre = match ($tri) {
+    'prix_asc'  => 'a.prix ASC',
+    'prix_desc' => 'a.prix DESC',
+    default     => 'a.date_creation DESC',
+};
 
-// Construire la requête SQL
-$sql = "SELECT 
-            annonces.id, 
-            annonces.titre, 
-            annonces.description, 
-            annonces.prix, 
-            annonces.poids, 
-            annonces.age, 
-            annonces.image, 
-            localisations.nom AS localisation, 
-            annonces.date_creation 
-        FROM annonces
-        JOIN localisations ON annonces.localisation_id = localisations.id";
+$compte = db()->prepare('SELECT COUNT(*) FROM annonces a LEFT JOIN races r ON r.id = a.race_id' . $where);
+$compte->execute($parametres);
+$total = (int) $compte->fetchColumn();
+$pages = max(1, (int) ceil($total / PAR_PAGE));
+$page = min($page, $pages);
 
-if (!empty($whereClauses)) {
-    $sql .= " WHERE " . implode(' AND ', $whereClauses);
-}
+$stmt = db()->prepare(SELECT_ANNONCE . $where . " ORDER BY a.statut = 'reservee', $ordre LIMIT " . PAR_PAGE . ' OFFSET ' . (($page - 1) * PAR_PAGE));
+$stmt->execute($parametres);
+$annonces = $stmt->fetchAll();
 
-$sql .= " ORDER BY annonces.date_creation DESC";
+$actifs = array_filter($filtres, fn ($v) => $v !== null && $v !== '');
+$urlPage = fn (int $p) => 'annonces.php?' . http_build_query($actifs + ['tri' => $tri, 'page' => $p]);
 
-// Pagination
-$limit = 10; // Nombre d'annonces par page
-$page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
-$offset = ($page - 1) * $limit;
-
-$sql .= " LIMIT $limit OFFSET $offset";
-
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$annonces = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-// Calcul du nombre total d'annonces
-$totalAnnonces = $pdo->query("SELECT COUNT(*) FROM annonces")->fetchColumn();
-$totalPages = ceil($totalAnnonces / $limit);
+entete('Annonces de bétail', ['actif' => 'annonces']);
 ?>
+<div class="conteneur">
+  <div class="page-tete">
+    <h1>Annonces</h1>
+    <p>Bêtes mises en vente par les éleveurs. Une bête « réservée » fait l'objet d'une commande en cours.</p>
+  </div>
 
-<section class="annonces-page">
-    <div class="container">
-        <div class="section-header">
-            <h1 class="section-title">Nos Annonces</h1>
-            <p class="section-description">
-                Découvrez notre sélection de bétail de qualité. Utilisez les filtres pour affiner votre recherche.
-            </p>
+  <div class="mise-en-page-liste">
+    <details class="filtres" open data-replier-mobile>
+    <summary><h2 id="titre-filtres">Filtrer<?= $actifs ? ' (' . count($actifs) . ')' : '' ?></h2></summary>
+    <form method="get" action="annonces.php" aria-labelledby="titre-filtres">
+      <div class="champ">
+        <label for="filtre-q">Mot-clé</label>
+        <input id="filtre-q" type="search" name="q" value="<?= e($filtres['q']) ?>">
+      </div>
+      <?= liste_choix('categorie', 'Espèce', references('categories'), $filtres['categorie'], [], 'Toutes') ?>
+      <?= liste_choix('race', 'Race', references('races'), $filtres['race'], [], 'Toutes') ?>
+      <?= liste_choix('region', 'Région', references('regions'), $filtres['region'], [], 'Tout le Sénégal') ?>
+      <fieldset class="champ paiements">
+        <legend>Prix en FCFA</legend>
+        <div class="filtres__prix">
+          <div>
+            <label class="visuellement-cache" for="prix-min">Prix minimum</label>
+            <input id="prix-min" type="number" name="prix_min" min="0" step="5000" placeholder="Min." value="<?= e($filtres['prix_min']) ?>">
+          </div>
+          <div>
+            <label class="visuellement-cache" for="prix-max">Prix maximum</label>
+            <input id="prix-max" type="number" name="prix_max" min="0" step="5000" placeholder="Max." value="<?= e($filtres['prix_max']) ?>">
+          </div>
         </div>
+      </fieldset>
+      <input type="hidden" name="tri" value="<?= e($tri) ?>">
+      <div class="filtres__actions">
+        <button class="bouton" type="submit">Appliquer</button>
+        <?php if ($actifs): ?><a href="annonces.php">Tout effacer</a><?php endif; ?>
+      </div>
+    </form>
+    </details>
 
-        <div class="annonces-container">
-            <!-- Filtres -->
-            <aside class="filters-sidebar">
-                <div class="filters-header">
-                    <h2>Filtres</h2>
-                    <button class="reset-filters">
-                        <i class="fas fa-redo-alt"></i>
-                        Réinitialiser
-                    </button>
-                </div>
+    <section aria-labelledby="titre-resultats">
+      <div class="resultats__tete">
+        <p id="titre-resultats" role="status"><?= e(pluriel($total, 'annonce')) ?></p>
+        <form method="get" action="annonces.php" class="champ">
+          <?php foreach ($actifs as $cle => $valeur): ?>
+            <input type="hidden" name="<?= e($cle) ?>" value="<?= e($valeur) ?>">
+          <?php endforeach; ?>
+          <label for="tri">Trier par</label>
+          <select id="tri" name="tri" data-envoi-auto>
+            <?php foreach (TRIS as $cle => $texte): ?>
+              <option value="<?= e($cle) ?>"<?= $cle === $tri ? ' selected' : '' ?>><?= e($texte) ?></option>
+            <?php endforeach; ?>
+          </select>
+          <noscript><button class="bouton bouton--petit" type="submit">Trier</button></noscript>
+        </form>
+      </div>
 
-                <form class="filters-form" method="GET">
-                    <!-- Catégorie -->
-                    <div class="filter-group">
-                        <h3>Catégorie</h3>
-                        <select name="category" class="category-select">
-                            <option value="">Toutes les catégories</option>
-                            <?php
-                            $categories = $pdo->query("SELECT id, nom FROM categories")->fetchAll(PDO::FETCH_ASSOC);
-                            foreach ($categories as $categorie): ?>
-                                <option value="<?php echo $categorie['id']; ?>" 
-                                    <?php echo (!empty($_GET['category']) && $_GET['category'] == $categorie['id']) ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($categorie['nom']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <!-- Prix -->
-                    <div class="filter-group">
-                        <h3>Prix</h3>
-                        <div class="price-range">
-                            <div class="price-inputs">
-                                <input type="number" name="min_price" placeholder="Min" class="price-input">
-                                <span>-</span>
-                                <input type="number" name="max_price" placeholder="Max" class="price-input">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Localisation -->
-                    <div class="filter-group">
-                        <h3>Localisation</h3>
-                        <select name="location" class="location-select">
-                            <option value="">Toutes les régions</option>
-                            <?php
-                            $localisations = $pdo->query("SELECT id, nom FROM localisations")->fetchAll(PDO::FETCH_ASSOC);
-                            foreach ($localisations as $localisation): ?>
-                                <option value="<?php echo $localisation['id']; ?>">
-                                    <?php echo htmlspecialchars($localisation['nom']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <!-- Race -->
-                    <div class="filter-group">
-                        <h3>Race</h3>
-                        <select name="race" class="race-select">
-                            <option value="">Toutes les races</option>
-                            <?php
-                            $races = $pdo->query("SELECT id, nom FROM races")->fetchAll(PDO::FETCH_ASSOC);
-                            foreach ($races as $race): ?>
-                                <option value="<?php echo $race['id']; ?>" 
-                                    <?php echo (!empty($_GET['race']) && $_GET['race'] == $race['id']) ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($race['nom']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <button type="submit" class="apply-filters">Appliquer les filtres</button>
-                </form>
-            </aside>
-
-            <!-- Liste des annonces -->
-            <div class="annonces-content">
-                <div class="annonces-header">
-                    <div class="results-count">
-                        <span><?php echo $totalAnnonces; ?> annonces trouvées</span>
-                    </div>
-                </div>
-
-                <div class="listings-grid">
-                    <?php if (!empty($annonces)): ?>
-                        <?php foreach ($annonces as $annonce): ?>
-                            <div class="listing-card">
-                                <div class="listing-image">
-                                    <?php 
-                                    $imagePath = "assets/images/" . htmlspecialchars($annonce['image']);
-                                    if (!file_exists($imagePath)) {
-                                        $imagePath = "assets/images/default.jpg"; // Image par défaut
-                                    }
-                                    ?>
-                                    <img src="<?php echo $imagePath; ?>" alt="<?php echo htmlspecialchars($annonce['titre']); ?>">
-                                    <form action="ajouter_favori.php" method="POST">
-                                        <input type="hidden" name="annonce_id" value="<?php echo $annonce['id']; ?>">
-                                        <button type="submit" class="favorite-btn" title="Ajouter aux favoris">
-                                            <i class="far fa-heart"></i>
-                                        </button>
-                                    </form>
-                                </div>
-                                <div class="listing-content">
-                                    <h3 class="listing-title"><?php echo htmlspecialchars($annonce['titre']); ?></h3>
-                                    <div class="listing-price"><?php echo number_format($annonce['prix'], 0, ',', ' '); ?> FCFA</div>
-                                    <button class="details-button">
-                                        <a href="detail-produit.php?id=<?php echo $annonce['id']; ?>">Détails</a>
-                                    </button>
-                                    <div class="listing-footer">
-                                        <div class="listing-location">
-                                            <i class="fas fa-map-marker-alt"></i>
-                                            <?php echo htmlspecialchars($annonce['localisation']); ?>
-                                        </div>
-                                        <div class="listing-date">
-                                            <?php echo date('d/m/Y', strtotime($annonce['date_creation'])); ?>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <p>Aucune annonce trouvée.</p>
-                    <?php endif; ?>
-                </div>
-
-                <!-- Pagination -->
-                <div class="pagination">
-                    <?php if ($page > 1): ?>
-                        <a href="?page=<?php echo $page - 1; ?>" class="page-btn prev">
-                            <i class="fas fa-chevron-left"></i>
-                        </a>
-                    <?php endif; ?>
-
-                    <?php for ($i = 1; $i <= $totalPages; $i++): ?>
-                        <a href="?page=<?php echo $i; ?>" class="page-btn <?php echo ($i === $page) ? 'active' : ''; ?>">
-                            <?php echo $i; ?>
-                        </a>
-                    <?php endfor; ?>
-
-                    <?php if ($page < $totalPages): ?>
-                        <a href="?page=<?php echo $page + 1; ?>" class="page-btn next">
-                            <i class="fas fa-chevron-right"></i>
-                        </a>
-                    <?php endif; ?>
-                </div>
-            </div>
+      <?php if ($annonces): ?>
+        <div class="grille-annonces">
+          <?php foreach ($annonces as $a) { echo carte_annonce($a); } ?>
         </div>
-    </div>
-</section>
-
-<?php include 'components/footer.php'; ?>
+        <?php if ($pages > 1): ?>
+          <nav class="pagination" aria-label="Pages de résultats">
+            <?php for ($p = 1; $p <= $pages; $p++): ?>
+              <?php if ($p === $page): ?>
+                <span aria-current="page"><?= $p ?></span>
+              <?php else: ?>
+                <a href="<?= e($urlPage($p)) ?>"><?= $p ?></a>
+              <?php endif; ?>
+            <?php endfor; ?>
+          </nav>
+        <?php endif; ?>
+      <?php else: ?>
+        <div class="vide">
+          <h2>Aucune annonce ne correspond</h2>
+          <p>Élargissez la région ou le budget, ou retirez un filtre.</p>
+          <a class="bouton bouton--clair" href="annonces.php">Voir toutes les annonces</a>
+        </div>
+      <?php endif; ?>
+    </section>
+  </div>
+</div>
+<?php pied();
